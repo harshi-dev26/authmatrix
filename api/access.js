@@ -106,8 +106,9 @@ async function save(id, rows, etag) {
     await put(filename(id), JSON.stringify(rows), {
       access: "private",
       addRandomSuffix: false,
-      allowOverwrite: Boolean(etag),
-      ...(etag ? { ifMatch: etag } : {}),
+      // One private request document is maintained per student. A normal overwrite
+      // is reliable across preview deployments, while reads bypass the Blob cache.
+      allowOverwrite: true,
       contentType: "application/json",
     });
   } catch (err) {
