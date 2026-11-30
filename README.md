@@ -1,6 +1,8 @@
 # AuthMatrix · live access requests
 
-Open the connected preview and sign in with a Student account. On the phone run the SDK 58 app from **mobile/**. The original **Approvals / Authenticator** layout is preserved. Open Approvals, connect the Admin inbox once, and use the real student requests shown there.
+[Open AuthMatrix — student requests and admin approvals](https://authmatrix-sage.vercel.app/web/live.html)
+
+Open the connected workspace and sign in with a Student account. On the phone run the SDK 58 app from **mobile/**. The original **Approvals / Authenticator** layout is preserved. Open Approvals, connect the Admin inbox once, and use the real student requests shown there.
 
 1. As student, enter a reason and send a Project Lab request. Keep the page open.
 2. On the admin phone, connect with `admin@authmatrix.test` and the assigned Admin password. Match the reason and request ID, then approve or deny. Both screens poll the authenticated API every four seconds while open. The Admin session is kept in SecureStore.
@@ -29,7 +31,7 @@ An educational identity workspace for enterprise admins and app developers. Sign
 
 ## Run the web demo
 
-[Open the public AuthMatrix web demo](https://authmatrix-sage.vercel.app/web/)
+
 
 1. Extract the archive. Open the **authmatrix** folder in VS Code to apply its shared formatting settings. Install **Live Server** and **Prettier – Code formatter** (esbenp.prettier-vscode).
 2. Right-click **web/index.html** and choose **Open with Live Server**. Use the localhost or loopback URL. Bootstrap and Bootstrap Icons load via CDN.
