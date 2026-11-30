@@ -13,6 +13,8 @@ An educational identity workspace for enterprise admins and app developers. Sign
 
 ## Run the web demo
 
+[Open the public AuthMatrix web demo](https://authmatrix-sage.vercel.app/web/)
+
 1. Extract the archive. Open the **authmatrix** folder in VS Code to apply its shared formatting settings. Install **Live Server** and **Prettier – Code formatter** (esbenp.prettier-vscode).
 2. Right-click **web/index.html** and choose **Open with Live Server**. Use the localhost or loopback URL. Bootstrap and Bootstrap Icons load via CDN.
 3. Click **Fill Student Demo**, then **Sign in**. For a browser-only walkthrough, choose **Simulate Mobile Push Approval**. For a two-device demo, enter the code from Maya’s mobile Authenticator.
