@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import ApprovalPrompt from "../components/ApprovalPrompt";
@@ -9,52 +9,41 @@ const sessionKey = "authmatrix.admin.session";
 
 export default function ApprovalScreen() {
   const [session, setSession] = useState(null);
+  const activeToken = useRef(null);
+  const [status, setStatus] = useState("All");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [items, setItems] = useState([]);
-  const [email, setEmail] = useState("admin@authmatrix.test");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [message, setMessage] = useState("Loading admin inbox…");
+  const [message, setMessage] = useState("");
 
-  const disconnect = useCallback(async (notice = "Admin inbox disconnected.") => {
+  const disconnect = useCallback((notice = "Account disconnected.") => {
+    activeToken.current = null;
     setSession(null);
+    setStatus("All");
+    setMenuOpen(false);
     setItems([]);
     setMessage(notice);
-    await SecureStore.deleteItemAsync(sessionKey).catch(() => {});
   }, []);
 
-  const refresh = useCallback(
-    async (current) => {
-      if (!current) return;
-      try {
-        const result = await access("list", {}, current.token);
-        setItems(result.requests);
-        setMessage("");
-      } catch (error) {
-        if (/sign in|expired/i.test(error.message)) await disconnect("Session expired. Connect again.");
-        else setMessage(error.message);
-      }
-    },
-    [disconnect]
-  );
+  const refresh = useCallback(async (current) => {
+    if (!current) return;
+    try {
+      const result = await access("list", {}, current.token);
+      if (activeToken.current !== current.token) return;
+      setItems(result.requests);
+      setMessage("");
+    } catch (error) {
+      if (activeToken.current !== current.token) return;
+      if (/sign in|expired/i.test(error.message)) await disconnect("Session expired. Connect again.");
+      else setMessage(error.message);
+    }
+  }, [disconnect]);
 
   useEffect(() => {
-    let active = true;
-    SecureStore.getItemAsync(sessionKey)
-      .then((value) => {
-        if (!active || !value) {
-          if (active) setMessage("Connect the Admin account to receive student requests.");
-          return;
-        }
-        const saved = JSON.parse(value);
-        setSession(saved);
-        return refresh(saved);
-      })
-      .catch(() => {
-        if (active) setMessage("Connect the Admin account to receive student requests.");
-      });
-    return () => {
-      active = false;
-    };
-  }, [refresh]);
+    // Remove sessions saved by earlier releases. Each launch starts signed out.
+    SecureStore.deleteItemAsync(sessionKey).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!session) return undefined;
@@ -64,10 +53,10 @@ export default function ApprovalScreen() {
 
   async function connect() {
     try {
-      setMessage("Connecting admin inbox…");
+      setMessage("Connecting account…");
       const next = await access("login", { email, password });
-      if (next.user.role !== "admin") throw Error("Use the Admin account for Approvals.");
-      await SecureStore.setItemAsync(sessionKey, JSON.stringify(next));
+      activeToken.current = next.token;
+      setItems([]);
       setSession(next);
       setPassword("");
       await refresh(next);
@@ -79,11 +68,7 @@ export default function ApprovalScreen() {
   async function decide(requestId, status) {
     const item = items.find((request) => request.requestId === requestId);
     try {
-      await access(
-        "decide",
-        { requestId, userId: item.userId, status },
-        session.token
-      );
+      await access("decide", { requestId, userId: item.userId, status }, session.token);
       setMessage(status === "approved" ? "Student request approved." : "Student request denied.");
       await refresh(session);
     } catch (error) {
@@ -91,54 +76,55 @@ export default function ApprovalScreen() {
     }
   }
 
-  const pending = items.filter((item) => item.status === "pending");
-  const history = items.filter((item) => item.status !== "pending");
+  const visible = status === "All" ? items : items.filter((item) => item.status === status.toLowerCase());
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      <Text accessibilityRole="header" style={styles.title}>Approvals</Text>
+      <Text accessibilityRole="header" style={styles.title}>{session ? "Approvals" : "Sign in"}</Text>
       {!session ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>Connect Admin inbox</Text>
-          <Text style={styles.body}>Sign in once. The session is kept in SecureStore.</Text>
-          <Text>Admin email</Text>
-          <TextInput
-            accessibilityLabel="Admin email"
-            style={styles.input}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            value={email}
-            onChangeText={setEmail}
-          />
+          <Text style={styles.heading}>Student or admin account</Text>
+          <Text style={styles.body}>Sign in to view your requests.</Text>
+          <Text>Email address</Text>
+          <TextInput accessibilityLabel="Email address" style={styles.input} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
           <Text>Password</Text>
-          <TextInput
-            accessibilityLabel="Admin password"
-            style={styles.input}
-            secureTextEntry
-            placeholder="Enter Admin password"
-            value={password}
-            onChangeText={setPassword}
-          />
-          <Button primary label="Connect" onPress={connect} />
+          <TextInput accessibilityLabel="assigned password" style={styles.input} secureTextEntry placeholder="Enter assigned password" value={password} onChangeText={setPassword} />
+          <Button primary label="Sign in" onPress={connect} />
+          <Text>Choose an assigned account</Text>
+          <View style={styles.row}>
+            {["student", "admin"].map((role) => (
+              <Button key={role} label={role === "student" ? "Fill Student Email" : "Fill Admin Email"} onPress={() => {
+                setEmail(role + "@authmatrix.test");
+                setPassword(role === "student" ? "StudentDemo1" : "AdminDemo1");
+                setMessage(role === "student" ? "Student demo account filled." : "Admin demo account filled.");
+              }} />
+            ))}
+          </View>
         </View>
       ) : (
         <>
-          {pending.map((item) => (
-            <ApprovalPrompt key={item.requestId} item={item} onDecision={decide} />
-          ))}
-          {!pending.length && <Text style={styles.body}>No pending student requests.</Text>}
-          <Button label="Refresh Requests" onPress={() => refresh(session)} />
-          <Text accessibilityRole="header" style={styles.heading}>Decision history</Text>
-          <View accessibilityLiveRegion="polite" style={styles.card}>
-            {history.map((item) => (
-              <View key={item.requestId}>
-                <Text style={styles.body}>{item.userEmail} · {item.requestId}</Text>
-                <Badge kind={item.status} />
-              </View>
+          <View style={styles.card}>
+            <Text style={styles.heading}>Status</Text>
+            <Button label={`Status: ${status} ▾`} onPress={() => setMenuOpen(!menuOpen)} />
+            {menuOpen && ["All", "Pending", "Approved", "Denied"].map((choice) => (
+              <Button key={choice} label={choice === status ? "✓ " + choice : choice} onPress={() => {
+                setStatus(choice);
+                setMenuOpen(false);
+              }} />
             ))}
-            {!history.length && <Text>No decisions yet.</Text>}
           </View>
-          <Button label="Disconnect Admin" onPress={() => disconnect()} />
+          {visible.map((item) => session.user.role === "admin" && item.status === "pending" ? (
+            <ApprovalPrompt key={item.requestId} item={item} onDecision={decide} />
+          ) : (
+            <View key={item.requestId} style={styles.card}>
+              <Badge kind={item.status} />
+              <Text style={styles.body}>{item.reason}</Text>
+              <Text selectable>{item.userEmail} · {item.requestId}</Text>
+            </View>
+          ))}
+          {!visible.length && <Text accessibilityLiveRegion="polite">{status === "All" ? "No requests yet." : `No ${status.toLowerCase()} requests.`}</Text>}
+          <Button label="Refresh Requests" onPress={() => refresh(session)} />
+          <Button label="Sign out" onPress={() => disconnect()} />
         </>
       )}
       <Text accessibilityLiveRegion="polite" style={styles.body}>{message}</Text>
