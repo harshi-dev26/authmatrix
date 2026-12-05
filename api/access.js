@@ -7,7 +7,7 @@ import {
   randomBytes,
 } from "node:crypto";
 
-import { get, put } from "@vercel/blob";
+import { get, list, put } from "@vercel/blob";
 import accounts, { issuer } from "../server/accounts.js";
 async function serverKey() {
   const name = "config/live-key-v1";
@@ -98,16 +98,33 @@ function totp(secret) {
 const filename = (id) => "access/v1/" + id + ".json";
 async function read(id) {
   const result = await get(filename(id), { access: "private", useCache: false });
-  if (!result) return { rows: [], etag: null };
-  return { rows: await new Response(result.stream).json(), etag: result.blob.etag };
+  const legacy = result ? await new Response(result.stream).json() : [];
+  const requests = new Map(legacy.map((row) => [row.requestId, row]));
+  const records = [];
+  let cursor;
+  do {
+    const page = await list({ prefix: "access/v2/" + id + "/", cursor });
+    records.push(...await Promise.all(page.blobs.map(async ({ pathname }) => {
+      const blob = await get(pathname, { access: "private", useCache: false });
+      return new Response(blob.stream).json();
+    })));
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+  for (const row of records) {
+    if (row.status === "pending") requests.set(row.requestId, row);
+  }
+  for (const row of records) {
+    if (row.status !== "pending") requests.set(row.requestId, row);
+  }
+  return { rows: [...requests.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
 }
-async function save(id, rows, etag) {
+async function save(id, request) {
+  const kind = request.status === "pending" ? "request" : "decision";
   try {
-    await put(filename(id), JSON.stringify(rows), {
+    await put("access/v2/" + id + "/" + kind + "-" + request.requestId + ".json", JSON.stringify(request), {
       access: "private",
       addRandomSuffix: false,
-      allowOverwrite: Boolean(etag),
-      ...(etag ? { ifMatch: etag } : {}),
+      allowOverwrite: false,
       contentType: "application/json",
     });
   } catch (err) {
@@ -169,8 +186,8 @@ export default async function handler(req, res) {
     }
     if (action === "submit" || action === "lab") {
       if (user.role !== "student") fail(403, "Student access only.");
-      const { rows, etag } = await read(user.id);
       if (action === "lab") {
+        const { rows } = await read(user.id);
         if (rows[0]?.status !== "approved") fail(403, "Project Lab access requires approval.");
         return res.json({
           message: "Project Lab workspace",
@@ -190,7 +207,7 @@ export default async function handler(req, res) {
         status: "pending",
         createdAt: new Date().toISOString(),
       };
-      await save(user.id, [request, ...rows], etag);
+      await save(user.id, request);
       return res.status(201).json({ request });
     }
     if (action === "decide") {
@@ -198,7 +215,7 @@ export default async function handler(req, res) {
       if (!["approved", "denied"].includes(body.status)) fail(400, "Invalid decision.");
       const owner = config.accounts.find((u) => u.id === body.userId && u.role === "student");
       if (!owner) fail(404, "Student not found.");
-      const { rows, etag } = await read(owner.id);
+      const { rows } = await read(owner.id);
       const request = rows.find((r) => r.requestId === body.requestId);
       if (!request) fail(404, "Request not found.");
       if (request.status !== "pending") fail(409, "This request already has a decision.");
@@ -207,11 +224,12 @@ export default async function handler(req, res) {
         decidedAt: new Date().toISOString(),
         decidedBy: user.email,
       });
-      await save(owner.id, rows, etag);
+      await save(owner.id, request);
       return res.json({ request });
     }
     fail(400, "Unknown action.");
   } catch (err) {
+    if (!err.status) console.error("Access service error", req.body?.action, err.name, err.code);
     return res
       .status(err.status || 503)
       .json({ error: err.status ? err.message : "Service unavailable. Please retry shortly." });
