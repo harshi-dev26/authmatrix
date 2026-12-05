@@ -205,4 +205,4 @@ $("#admin-fill").onclick = () => {
 show();
 setInterval(() => {
   if (!document.hidden && session) act(refresh);
-}, 4000);
+}, 60000);
