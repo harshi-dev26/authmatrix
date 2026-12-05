@@ -4,24 +4,17 @@ import {
   timingSafeEqual,
   verify,
   randomUUID,
-  randomBytes,
 } from "node:crypto";
 
 import { get, list, put } from "@vercel/blob";
 import accounts, { issuer } from "../server/accounts.js";
-async function serverKey() {
-  const name = "config/live-key-v1";
-  const current = await get(name, { access: "private", useCache: false });
-  if (current) return new Response(current.stream).text();
-  const key = randomBytes(48).toString("base64url");
-  try {
-    await put(name, key, { access: "private", addRandomSuffix: false, allowOverwrite: false });
-    return key;
-  } catch (error) {
-    const winner = await get(name, { access: "private", useCache: false });
-    if (winner) return new Response(winner.stream).text();
-    throw error;
-  }
+function serverKey() {
+  const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
+  if (!blobToken) throw new Error("BLOB_READ_WRITE_TOKEN is not configured.");
+  return createHash("sha256")
+    .update("authmatrix-session-key-v1:")
+    .update(blobToken)
+    .digest("base64url");
 }
 function accountSecret(id, key) {
   const classroomSecrets = {
