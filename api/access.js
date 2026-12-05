@@ -222,7 +222,10 @@ export default async function handler(req, res) {
     }
     fail(400, "Unknown action.");
   } catch (err) {
-    if (!err.status) console.error("Access service error", req.body?.action, err.name, err.code);
+    if (!err.status) {
+      const detail = String(err.message || "").replace(/https?:\\/\\/\\S+/g, "[url]").slice(0, 180);
+      console.error("Access service error", req.body?.action, err.name, err.code, detail);
+    }
     return res
       .status(err.status || 503)
       .json({ error: err.status ? err.message : "Service unavailable. Please retry shortly." });
