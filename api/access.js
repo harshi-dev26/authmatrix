@@ -223,7 +223,7 @@ export default async function handler(req, res) {
     fail(400, "Unknown action.");
   } catch (err) {
     if (!err.status) {
-      const detail = String(err.message || "").replace(/https?:\\/\\/\\S+/g, "[url]").slice(0, 180);
+            const detail = String(err.message || "").replaceAll("https://", "[url]").replaceAll("http://", "[url]").slice(0, 180);
       console.error("Access service error", req.body?.action, err.name, err.code, detail);
     }
     return res
