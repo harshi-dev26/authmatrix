@@ -106,9 +106,8 @@ async function save(id, rows, etag) {
     await put(filename(id), JSON.stringify(rows), {
       access: "private",
       addRandomSuffix: false,
-      // One private request document is maintained per student. A normal overwrite
-      // is reliable across preview deployments, while reads bypass the Blob cache.
-      allowOverwrite: true,
+      allowOverwrite: Boolean(etag),
+      ...(etag ? { ifMatch: etag } : {}),
       contentType: "application/json",
     });
   } catch (err) {
@@ -181,7 +180,6 @@ export default async function handler(req, res) {
       const reason = String(body.reason || "").trim();
       if (reason.length < 1 || reason.length > 500)
         fail(400, "Enter a reason of 1–500 characters.");
-      if (rows[0]?.status === "pending") fail(409, "You already have a pending request.");
       const request = {
         requestId: randomUUID(),
         userId: user.id,

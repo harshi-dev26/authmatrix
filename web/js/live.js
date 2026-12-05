@@ -68,7 +68,6 @@ function list() {
       ? items
       : [element("li", "No " + ($("#filter").value || "matching") + " requests.")])
   );
-  $("#submit button").disabled = rows[0]?.status === "pending";
   if (rows[0]?.status !== "approved") $("#resource").textContent = "";
 }
 async function refresh() {
@@ -168,11 +167,21 @@ setInterval(() => {
 }, 1000);
 $("#submit").onsubmit = (e) => {
   e.preventDefault();
+  const button = $("#submit button");
+  if (button.disabled) return;
+  button.disabled = true;
+  button.textContent = "Sending…";
   act(async () => {
-    await api("submit", { reason: $("#reason").value });
-    $("#reason").value = "";
-    feedback("Request sent. Waiting for an admin.");
-    await refresh();
+    try {
+      await api("submit", { reason: $("#reason").value });
+      $("#reason").value = "";
+      $("#filter").value = "";
+      feedback("Request sent. Waiting for an admin.");
+      await refresh();
+    } finally {
+      button.disabled = false;
+      button.textContent = "Send request";
+    }
   });
 };
 $("#lab").onclick = () =>
